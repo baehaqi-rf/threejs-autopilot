@@ -1,0 +1,75 @@
+{
+  "name": "threejs-autopilot",
+  "version": "3.0.0",
+  "description": "Production-hardened Three.js, R3F, WebGPU/TSL & Path-Tracing Autopilot plugin, CLI, and 7-tool MCP server with closed-loop visual framing audit for Google Antigravity and MCP agents.",
+  "type": "module",
+  "license": "MIT",
+  "author": "baehaqi-rf",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/baehaqi-rf/threejs-autopilot.git"
+  },
+  "homepage": "https://github.com/baehaqi-rf/threejs-autopilot#readme",
+  "keywords": [
+    "threejs",
+    "react-three-fiber",
+    "webgpu",
+    "tsl",
+    "pathtracing",
+    "mcp",
+    "antigravity",
+    "ai-agent",
+    "3d",
+    "visual-audit"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "threejs-autopilot": "./bin/cli.mjs"
+  },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "bin/",
+    "dist/",
+    "templates/",
+    "skills/",
+    "agents/",
+    "rules/",
+    "assets/",
+    "plugin.json",
+    "mcp_config.json",
+    "install.ps1",
+    "install.sh",
+    "README.md",
+    "AGENTS.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsc -p tsconfig.json --watch",
+    "start:mcp": "node dist/index.js",
+    "test": "node --test dist/tests/*.test.js",
+    "bench": "node bin/cli.mjs bench",
+    "doctor": "node bin/cli.mjs doctor",
+    "check": "npm run typecheck && npm run build && npm test"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "meshoptimizer": "^1.3.0",
+    "playwright-core": "^1.66.0",
+    "sharp": "^0.35.6",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}

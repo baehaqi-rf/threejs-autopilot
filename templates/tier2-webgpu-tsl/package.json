@@ -1,0 +1,19 @@
+{
+  "name": "threejs-autopilot-tier2-webgpu-tsl",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "{{THREE_VERSION}}"
+  },
+  "devDependencies": {
+    "@types/three": "{{TYPES_THREE_VERSION}}",
+    "typescript": "{{TS_VERSION}}",
+    "vite": "{{VITE_VERSION}}"
+  }
+}

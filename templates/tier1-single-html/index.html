@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Three.js Autopilot — Tier 1 Studio Interactive</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body, #app { width: 100%; height: 100%; overflow: hidden; background: #12151c; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; }
+      #hud {
+        position: fixed; top: 16px; left: 16px; z-index: 10; pointer-events: none;
+        padding: 10px 14px; border-radius: 10px; background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(148, 163, 184, 0.2); backdrop-filter: blur(10px);
+        font-size: 12px; line-height: 1.5;
+      }
+      #hud strong { color: #38bdf8; }
+      #error-banner {
+        display: none; position: fixed; inset: 0; z-index: 20; align-items: center; justify-content: center;
+        background: rgba(15, 23, 42, 0.92); color: #fecaca; font-size: 14px; padding: 24px; text-align: center;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "{{CDN_BASE}}/three@{{THREE_VERSION}}",
+          "three/addons/": "{{CDN_BASE}}/three@{{THREE_VERSION}}/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="hud"><strong>Tier 1 Studio</strong> · AgX · WebGL2 · Drag to orbit</div>
+    <div id="error-banner">WebGL context was lost. Please reload to restore the 3D scene.</div>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+      import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+      import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+      import { installAuditBridge } from './auditBridge.js';
+
+      const container = document.getElementById('app');
+      const errorBanner = document.getElementById('error-banner');
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.toneMapping = THREE.AgXToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#161b24');
+
+      // Studio IBL via PMREM RoomEnvironment (zero external HDRI latency)
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environment = envTex;
+      scene.environmentIntensity = 0.85;
+      pmrem.dispose();
+
+      // Photography lens FOV (38 deg ~ 45mm equivalent)
+      const camera = new THREE.PerspectiveCamera(38, container.clientWidth / container.clientHeight, 0.05, 60);
+      camera.position.set(1.85, 1.15, 2.35);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.target.set(0, 0.42, 0);
+      controls.maxPolarAngle = Math.PI * 0.49;
+      controls.update();
+
+      // Studio 3-point motivated lighting (AmbientLight <= 0.1)
+      const keyLight = new THREE.DirectionalLight('#fff5e8', 2.8);
+      keyLight.position.set(3.2, 4.8, 3.0);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(2048, 2048);
+      keyLight.shadow.camera.near = 0.5;
+      keyLight.shadow.camera.far = 14;
+      keyLight.shadow.camera.left = -2.5;
+      keyLight.shadow.camera.right = 2.5;
+      keyLight.shadow.camera.top = 2.5;
+      keyLight.shadow.camera.bottom = -2.5;
+      keyLight.shadow.bias = -0.0003;
+      keyLight.shadow.normalBias = 0.02;
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight('#bfdfff', 1.25);
+      rimLight.position.set(-3.0, 2.6, -2.8);
+      scene.add(rimLight);
+
+      // Matte cyclorama studio floor at y = 0
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(14, 64),
+        new THREE.MeshStandardMaterial({ color: '#1d2430', roughness: 0.86, metalness: 0.04 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // Procedural micro-roughness canvas texture (prevents flat uniform roughness slop)
+      function makeMicroRoughnessTexture() {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const img = ctx.createImageData(size, size);
+        for (let i = 0; i < img.data.length; i += 4) {
+          const v = 90 + Math.floor(Math.random() * 50);
+          img.data[i] = v;
+          img.data[i + 1] = v;
+          img.data[i + 2] = v;
+          img.data[i + 3] = 255;
+        }
+        ctx.putImageData(img, 0, 0);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(3, 3);
+        tex.colorSpace = THREE.NoColorSpace;
+        return tex;
+      }
+
+      const microRough = makeMicroRoughnessTexture();
+
+      // HeroSubject: Beveled audio/sculptural studio device resting flush at y = 0
+      const hero = new THREE.Group();
+      hero.name = 'HeroSubject';
+
+      const baseMat = new THREE.MeshPhysicalMaterial({
+        color: '#252c38',
+        roughness: 0.55,
+        roughnessMap: microRough,
+        metalness: 0.12,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.25,
+        ior: 1.48,
+      });
+
+      const metalMat = new THREE.MeshPhysicalMaterial({
+        color: '#d9e0e8',
+        roughness: 0.28,
+        roughnessMap: microRough,
+        metalness: 1.0,
+        anisotropy: 0.35,
+      });
+
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: '#e6f4ff',
+        roughness: 0.05,
+        metalness: 0.0,
+        transmission: 0.92,
+        thickness: 0.08,
+        ior: 1.5,
+      });
+
+      // Rubber plinth foot pad flush at y = 0
+      const plinth = new THREE.Mesh(new RoundedBoxGeometry(0.92, 0.08, 0.68, 4, 0.02), baseMat);
+      plinth.position.y = 0.04;
+      plinth.castShadow = true;
+      plinth.receiveShadow = true;
+      hero.add(plinth);
+
+      // Main beveled chassis
+      const chassis = new THREE.Mesh(new RoundedBoxGeometry(0.84, 0.56, 0.54, 5, 0.045), baseMat);
+      chassis.position.y = 0.08 + 0.28;
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      hero.add(chassis);
+
+      // Brushed aluminum control bezel ring
+      const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.026, 24, 64), metalMat);
+      bezel.position.set(0, 0.36, 0.275);
+      bezel.castShadow = true;
+      hero.add(bezel);
+
+      // Optical glass lens core
+      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.145, 48, 32), glassMat);
+      lens.scale.set(1, 1, 0.42);
+      lens.position.set(0, 0.36, 0.26);
+      hero.add(lens);
+
+      // Brushed top dial knob
+      const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.07, 48), metalMat);
+      knob.position.set(0.24, 0.64 + 0.035, 0);
+      knob.castShadow = true;
+      hero.add(knob);
+
+      // Subtle emissive status indicator
+      const led = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.012, 0.06, 8, 16),
+        new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#38bdf8', emissiveIntensity: 1.8, roughness: 0.2 })
+      );
+      led.rotation.z = Math.PI / 2;
+      led.position.set(-0.24, 0.55, 0.272);
+      hero.add(led);
+
+      // Ensure exact World-Matrix grounding to y = 0
+      hero.updateMatrixWorld(true);
+      const heroBox = new THREE.Box3().setFromObject(hero);
+      hero.position.y -= heroBox.min.y;
+      scene.add(hero);
+
+      // Context loss safety net
+      renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        errorBanner.style.display = 'flex';
+      });
+      renderer.domElement.addEventListener('webglcontextrestored', () => {
+        errorBanner.style.display = 'none';
+      });
+
+      // Resize observer
+      const resizeObserver = new ResizeObserver(() => {
+        const w = Math.max(1, container.clientWidth);
+        const h = Math.max(1, container.clientHeight);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+      resizeObserver.observe(container);
+
+      let rafId = 0;
+      let lastFrameTimeMs = 16.6;
+      let prevNow = performance.now();
+
+      function renderOnce() {
+        const now = performance.now();
+        lastFrameTimeMs = Math.max(0.1, now - prevNow);
+        prevNow = now;
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      function animate() {
+        rafId = requestAnimationFrame(animate);
+        renderOnce();
+      }
+      animate();
+
+      const uninstallAudit = installAuditBridge({
+        THREE,
+        scene,
+        camera,
+        renderer,
+        controls,
+        defaultHeroName: 'HeroSubject',
+        defaultFloorY: 0,
+        forceRender: renderOnce,
+        getLastFrameTimeMs: () => lastFrameTimeMs,
+      });
+
+      window.addEventListener('beforeunload', () => {
+        cancelAnimationFrame(rafId);
+        resizeObserver.disconnect();
+        uninstallAudit();
+        controls.dispose();
+        scene.traverse((obj) => {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) {
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const m of mats) {
+              for (const val of Object.values(m)) {
+                if (val && typeof val === 'object' && val.isTexture) val.dispose();
+              }
+              m.dispose();
+            }
+          }
+        });
+        envTex.dispose();
+        renderer.dispose();
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "threejs-autopilot",
+  "displayName": "Three.js Autopilot v3",
+  "version": "3.0.0",
+  "description": "Closed-loop Three.js, React Three Fiber, WebGPU/TSL, and WebGPU Path-Tracing engineering plugin with deterministic visual/NDC framing audit, Poly Haven PBR fetcher, GLB optimizer, and static anti-slop linter.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "baehaqi-rf",
+    "url": "https://github.com/baehaqi-rf"
+  },
+  "homepage": "https://github.com/baehaqi-rf/threejs-autopilot",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/baehaqi-rf/threejs-autopilot.git"
+  },
+  "suggestedPrompts": [
+    "Build a 60 FPS studio product hero scene in R3F with AgX tone mapping and verify its framing visually",
+    "Create a real-time WebGPU + TSL procedural ocean/particle shader with clean WebGL2 fallback",
+    "Render a photorealistic single-HTML window desk product shot with WebGPUPathTracer and Poly Haven HDRI"
+  ]
+}

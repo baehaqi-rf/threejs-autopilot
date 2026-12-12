@@ -1,0 +1,42 @@
+{
+  "$schema_note": "Single Source of Truth for locked Three.js Autopilot v3.0 package versions (verified live against npm).",
+  "three": "0.187.0",
+  "three-mesh-bvh": "0.10.1",
+  "three-gpu-pathtracer": "0.0.31",
+  "oidn-webgpu": "0.7.1",
+  "@react-three/fiber": "9.8.2",
+  "@react-three/drei": "10.7.9",
+  "react": "19.1.0",
+  "react-dom": "19.1.0",
+  "@types/react": "19.1.0",
+  "@types/react-dom": "19.1.0",
+  "@types/three": "0.187.0",
+  "vite": "6.3.5",
+  "@vitejs/plugin-react": "4.5.2",
+  "typescript": "5.8.3",
+  "cdnBase": "https://esm.sh",
+  "oidnWeights": {
+    "defaultModel": "rt_hdr_alb_nrm_small.tza",
+    "sourceRepo": "https://raw.githubusercontent.com/gkjohnson/oidn-weights/main/weights/"
+  },
+  "budgets": {
+    "tier1": {
+      "maxDrawCalls": 60,
+      "maxTriangles": 150000,
+      "maxTextures": 16,
+      "maxGlbMb": 4.0,
+      "targetFps": 60
+    },
+    "tier2": {
+      "maxDrawCalls": 80,
+      "maxTriangles": 300000,
+      "maxTextures": 20,
+      "targetFps": 45
+    },
+    "tier3": {
+      "minSamples": 24,
+      "recommendedRenderScale": 0.65,
+      "lowResScale": 0.15
+    }
+  }
+}

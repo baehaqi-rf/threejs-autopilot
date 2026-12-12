@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Three.js Autopilot — Tier 3 Photoreal Window Desk (Single-HTML)</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body, #app { width: 100%; height: 100%; overflow: hidden; background: #111318; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; }
+      #hud {
+        position: fixed; top: 16px; left: 16px; z-index: 10; pointer-events: none;
+        padding: 10px 14px; border-radius: 10px; background: rgba(15, 23, 42, 0.78);
+        border: 1px solid rgba(148, 163, 184, 0.22); backdrop-filter: blur(10px);
+        font-size: 12px; line-height: 1.5;
+      }
+      #hud strong { color: #fbbf24; }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "{{CDN_BASE}}/three@{{THREE_VERSION}}",
+          "three/addons/": "{{CDN_BASE}}/three@{{THREE_VERSION}}/examples/jsm/",
+          "three-mesh-bvh": "{{CDN_BASE}}/three-mesh-bvh@{{BVH_VERSION}}?external=three",
+          "three-gpu-pathtracer": "{{CDN_BASE}}/three-gpu-pathtracer@{{PATHTRACER_VERSION}}?external=three,three-mesh-bvh"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="hud">
+      <strong>Tier 3 Photoreal Desk</strong> · <span id="mode-label">Initializing...</span> · Press <code>P</code> to toggle Raster / PathTrace
+    </div>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+      import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+      import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+      import { installAuditBridge } from './auditBridge.js';
+
+      const container = document.getElementById('app');
+      const modeLabel = document.getElementById('mode-label');
+
+      // Standard PBR-only scene (NO TSL custom node materials in Tier 3!)
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#181c23');
+
+      const camera = new THREE.PerspectiveCamera(36, container.clientWidth / container.clientHeight, 0.05, 50);
+      camera.position.set(1.55, 1.05, 1.85);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.toneMapping = THREE.AgXToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environment = envTex;
+      scene.environmentIntensity = 0.9;
+      pmrem.dispose();
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.target.set(0, 0.34, 0);
+      controls.update();
+
+      // Motivated warm window sunlight + cool sky fill
+      const sunLight = new THREE.DirectionalLight('#fff1d6', 3.4);
+      sunLight.position.set(2.8, 3.6, 1.8);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(2048, 2048);
+      sunLight.shadow.bias = -0.0003;
+      sunLight.shadow.normalBias = 0.015;
+      scene.add(sunLight);
+
+      const skyFill = new THREE.DirectionalLight('#b9d7ff', 0.9);
+      skyFill.position.set(-2.5, 2.2, -1.8);
+      scene.add(skyFill);
+
+      // Subtle procedural wood grain texture
+      function makeWoodTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#8b5e3c';
+        ctx.fillRect(0, 0, 512, 512);
+        for (let y = 0; y < 512; y += 3) {
+          const shade = 110 + Math.floor(Math.sin(y * 0.08) * 18 + Math.random() * 14);
+          ctx.fillStyle = `rgb(${shade + 25}, ${shade - 10}, ${shade - 42})`;
+          ctx.fillRect(0, y, 512, 2);
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      // Studio floor at y = 0
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(18, 18),
+        new THREE.MeshStandardMaterial({ color: '#1b2029', roughness: 0.85, metalness: 0.0 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // HeroSubject: Window desk vignette (wood tabletop + glass tumbler with water IOR 1.33 + matte ceramic planter)
+      const hero = new THREE.Group();
+      hero.name = 'HeroSubject';
+
+      const woodTex = makeWoodTexture();
+      const woodMat = new THREE.MeshPhysicalMaterial({
+        map: woodTex,
+        roughness: 0.48,
+        metalness: 0.0,
+        clearcoat: 0.25,
+        clearcoatRoughness: 0.32,
+        ior: 1.5,
+      });
+
+      const legMat = new THREE.MeshStandardMaterial({ color: '#22262e', roughness: 0.42, metalness: 0.85 });
+
+      const tableHeight = 0.42;
+      const topThickness = 0.045;
+      const tabletop = new THREE.Mesh(new RoundedBoxGeometry(1.18, topThickness, 0.72, 4, 0.012), woodMat);
+      tabletop.position.y = tableHeight - topThickness / 2;
+      tabletop.castShadow = true;
+      tabletop.receiveShadow = true;
+      hero.add(tabletop);
+
+      // Four tapered metal legs resting flush on y = 0
+      const legGeo = new THREE.CylinderGeometry(0.018, 0.014, tableHeight - topThickness, 24);
+      for (const [lx, lz] of [[-0.5, -0.28], [0.5, -0.28], [-0.5, 0.28], [0.5, 0.28]]) {
+        const leg = new THREE.Mesh(legGeo, legMat);
+        leg.position.set(lx, (tableHeight - topThickness) / 2, lz);
+        leg.castShadow = true;
+        hero.add(leg);
+      }
+
+      // Solid glass tumbler (IOR = 1.50) + inner water volume (IOR = 1.333)
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: '#f2f9ff',
+        roughness: 0.04,
+        metalness: 0.0,
+        transmission: 0.96,
+        thickness: 0.018,
+        ior: 1.5,
+      });
+      const glassCup = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.038, 0.12, 40), glassMat);
+      glassCup.position.set(-0.18, tableHeight + 0.06, 0.08);
+      glassCup.castShadow = true;
+      hero.add(glassCup);
+
+      const waterMat = new THREE.MeshPhysicalMaterial({
+        color: '#d8f3f8',
+        roughness: 0.02,
+        metalness: 0.0,
+        transmission: 0.98,
+        thickness: 0.05,
+        ior: 1.333,
+      });
+      const waterMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.035, 0.082, 36), waterMat);
+      waterMesh.position.set(-0.18, tableHeight + 0.044, 0.08);
+      hero.add(waterMesh);
+
+      // Ceramic planter with stylized botanical stem
+      const ceramicMat = new THREE.MeshPhysicalMaterial({
+        color: '#e7e2d9',
+        roughness: 0.68,
+        metalness: 0.0,
+        ior: 1.48,
+      });
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.058, 0.13, 36), ceramicMat);
+      pot.position.set(0.24, tableHeight + 0.065, -0.06);
+      pot.castShadow = true;
+      pot.receiveShadow = true;
+      hero.add(pot);
+
+      const leafMat = new THREE.MeshStandardMaterial({ color: '#3b7a57', roughness: 0.56, metalness: 0.0 });
+      for (let i = 0; i < 5; i++) {
+        const angle = (i / 5) * Math.PI * 2;
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.055, 20, 16), leafMat);
+        leaf.scale.set(0.55, 1.55, 0.22);
+        leaf.position.set(0.24 + Math.cos(angle) * 0.045, tableHeight + 0.18 + (i % 2) * 0.03, -0.06 + Math.sin(angle) * 0.045);
+        leaf.rotation.set(0.35, -angle, 0.25);
+        leaf.castShadow = true;
+        hero.add(leaf);
+      }
+
+      // Brushed brass paperweight
+      const brass = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.055, 2),
+        new THREE.MeshPhysicalMaterial({ color: '#d4af37', roughness: 0.24, metalness: 1.0 })
+      );
+      brass.position.set(0.02, tableHeight + 0.055, -0.04);
+      brass.castShadow = true;
+      hero.add(brass);
+
+      hero.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(hero);
+      hero.position.y -= box.min.y;
+      scene.add(hero);
+
+      // Optional PathTracer initialization (graceful raster fallback if GPU/CDN unavailable)
+      let pathTracer = null;
+      let renderMode = 'raster';
+
+      async function tryInitPathTracer() {
+        try {
+          const mod = await import('three-gpu-pathtracer');
+          const PathTracerCtor = mod.WebGLPathTracer;
+          if (typeof PathTracerCtor === 'function') {
+            pathTracer = new PathTracerCtor(renderer);
+            pathTracer.renderScale = 0.65;
+            pathTracer.tiles.set(2, 2);
+            pathTracer.setScene(scene, camera);
+            renderMode = 'pathtrace';
+            modeLabel.textContent = 'PathTracer Active (AgX)';
+            return;
+          }
+        } catch {
+          // Graceful fallback to high-quality AgX raster preview
+        }
+        modeLabel.textContent = 'AgX Raster Preview (Fallback)';
+      }
+
+      tryInitPathTracer();
+
+      function setRenderMode(nextMode) {
+        if (nextMode === 'pathtrace' && pathTracer) {
+          renderMode = 'pathtrace';
+          pathTracer.updateCamera();
+          modeLabel.textContent = 'PathTracer Active (AgX)';
+        } else {
+          renderMode = 'raster';
+          modeLabel.textContent = pathTracer ? 'Raster Comparison Mode' : 'AgX Raster Preview';
+        }
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'p' || e.key === 'P') {
+          setRenderMode(renderMode === 'pathtrace' ? 'raster' : 'pathtrace');
+        }
+      });
+
+      controls.addEventListener('change', () => {
+        if (pathTracer && renderMode === 'pathtrace') {
+          pathTracer.updateCamera();
+        }
+      });
+
+      renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault());
+
+      const resizeObserver = new ResizeObserver(() => {
+        const w = Math.max(1, container.clientWidth);
+        const h = Math.max(1, container.clientHeight);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        pathTracer?.updateCamera();
+      });
+      resizeObserver.observe(container);
+
+      let rafId = 0;
+      let lastFrameTimeMs = 16.6;
+      let prevNow = performance.now();
+
+      function renderOnce() {
+        const now = performance.now();
+        lastFrameTimeMs = Math.max(0.1, now - prevNow);
+        prevNow = now;
+        controls.update();
+        if (renderMode === 'pathtrace' && pathTracer) {
+          pathTracer.renderSample();
+        } else {
+          renderer.render(scene, camera);
+        }
+      }
+
+      function animate() {
+        rafId = requestAnimationFrame(animate);
+        renderOnce();
+      }
+      animate();
+
+      const uninstallAudit = installAuditBridge({
+        THREE,
+        scene,
+        camera,
+        renderer,
+        controls,
+        pathTracer,
+        defaultHeroName: 'HeroSubject',
+        defaultFloorY: 0,
+        setRenderMode,
+        forceRender: renderOnce,
+        getLastFrameTimeMs: () => lastFrameTimeMs,
+      });
+
+      window.addEventListener('beforeunload', () => {
+        cancelAnimationFrame(rafId);
+        resizeObserver.disconnect();
+        uninstallAudit();
+        controls.dispose();
+        woodTex.dispose();
+        envTex.dispose();
+        renderer.dispose();
+      });
+    </script>
+  </body>
+</html>

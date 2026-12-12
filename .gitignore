@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.threejs-audit/
+.DS_Store
+*.log
+coverage/
+tmp/
+.env
+.env.*

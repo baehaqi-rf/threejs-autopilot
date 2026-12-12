@@ -1,0 +1,26 @@
+{
+  "name": "threejs-autopilot-tier1-r3f",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@react-three/drei": "{{DREI_VERSION}}",
+    "@react-three/fiber": "{{R3F_VERSION}}",
+    "react": "{{REACT_VERSION}}",
+    "react-dom": "{{REACT_DOM_VERSION}}",
+    "three": "{{THREE_VERSION}}"
+  },
+  "devDependencies": {
+    "@types/react": "{{TYPES_REACT_VERSION}}",
+    "@types/react-dom": "{{TYPES_REACT_DOM_VERSION}}",
+    "@types/three": "{{TYPES_THREE_VERSION}}",
+    "@vitejs/plugin-react": "{{VITE_REACT_VERSION}}",
+    "typescript": "{{TS_VERSION}}",
+    "vite": "{{VITE_VERSION}}"
+  }
+}

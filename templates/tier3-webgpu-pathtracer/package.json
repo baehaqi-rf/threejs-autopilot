@@ -1,0 +1,22 @@
+{
+  "name": "threejs-autopilot-tier3-pathtracer",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "oidn-webgpu": "{{OIDN_VERSION}}",
+    "three": "{{THREE_VERSION}}",
+    "three-gpu-pathtracer": "{{PATHTRACER_VERSION}}",
+    "three-mesh-bvh": "{{BVH_VERSION}}"
+  },
+  "devDependencies": {
+    "@types/three": "{{TYPES_THREE_VERSION}}",
+    "typescript": "{{TS_VERSION}}",
+    "vite": "{{VITE_VERSION}}"
+  }
+}
