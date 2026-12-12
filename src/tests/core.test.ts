@@ -6,7 +6,12 @@ import test from 'node:test';
 import { Document, NodeIO } from '@gltf-transform/core';
 import sharp from 'sharp';
 import { analyzeShotImage, buildContactSheetWebP, computeImageDiffPercent } from '../lib/imageAnalyzer.js';
-import { assertLoopbackUrl, assertWithinWorkspace, SecurityViolationError } from '../lib/security.js';
+import {
+  assertLoopbackUrl,
+  assertWithinWorkspace,
+  SecurityViolationError,
+  setDynamicWorkspaceRoots,
+} from '../lib/security.js';
 import { glbInspectAndOptimize } from '../tools/glbInspectOptimize.js';
 import { scaffoldSceneTier } from '../tools/scaffoldScene.js';
 import { sceneRegressionBaseline } from '../tools/sceneRegressionBaseline.js';
@@ -30,6 +35,26 @@ test('security.ts: workspace path jail blocks traversal, prefix attacks, and nul
     assert.throws(() => assertWithinWorkspace('bad\0path', root), SecurityViolationError);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('security.ts: dynamic MCP roots/list allows external website/motion workspaces and blocks outside escapes', () => {
+  const siteA = makeTempDir('threejs-site-a-');
+  const siteB = makeTempDir('threejs-site-b-');
+  try {
+    setDynamicWorkspaceRoots([`file:///${siteA.replace(/\\/g, '/')}`]);
+    const okPath = assertWithinWorkspace(path.join(siteA, 'src', 'Scene.tsx'));
+    assert.ok(okPath.startsWith(fs.realpathSync(siteA)));
+
+    assert.throws(
+      () => assertWithinWorkspace(path.join(siteB, 'secret.txt')),
+      SecurityViolationError
+    );
+    assert.throws(() => assertWithinWorkspace('../outside.txt'), SecurityViolationError);
+  } finally {
+    setDynamicWorkspaceRoots([]);
+    fs.rmSync(siteA, { recursive: true, force: true });
+    fs.rmSync(siteB, { recursive: true, force: true });
   }
 });
 

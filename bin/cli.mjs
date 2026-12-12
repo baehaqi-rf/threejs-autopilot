@@ -56,18 +56,9 @@ function installAntigravityPlugin() {
   const targetDir = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'threejs-autopilot');
   fs.mkdirSync(path.dirname(targetDir), { recursive: true });
 
-  // Clean existing symlink/junction/dir
-  if (fs.existsSync(targetDir)) {
-    const stat = fs.lstatSync(targetDir);
-    if (stat.isSymbolicLink()) {
-      fs.unlinkSync(targetDir);
-    } else {
-      const existingNm = path.join(targetDir, 'node_modules');
-      if (fs.existsSync(existingNm) && fs.lstatSync(existingNm).isSymbolicLink()) {
-        fs.unlinkSync(existingNm);
-      }
-      fs.rmSync(targetDir, { recursive: true, force: true });
-    }
+  // Clean only if legacy root symlink/junction; otherwise update in-place safely
+  if (fs.existsSync(targetDir) && fs.lstatSync(targetDir).isSymbolicLink()) {
+    fs.unlinkSync(targetDir);
   }
 
   // Materialize a real directory at plugins/threejs-autopilot so Antigravity's
@@ -96,7 +87,7 @@ function installAntigravityPlugin() {
 
   const srcNm = path.join(PKG_ROOT, 'node_modules');
   const dstNm = path.join(targetDir, 'node_modules');
-  if (fs.existsSync(srcNm)) {
+  if (fs.existsSync(srcNm) && !fs.existsSync(dstNm)) {
     fs.symlinkSync(srcNm, dstNm, process.platform === 'win32' ? 'junction' : 'dir');
   }
   console.log(`[antigravity] Installed native plugin at: ${targetDir}`);

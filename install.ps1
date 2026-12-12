@@ -65,19 +65,11 @@ if (-not $SkipBuild) {
     }
 }
 
-# --- 2. Materialize real Antigravity plugin directory --------------------------
+# --- 2. Materialize real Antigravity plugin directory (in-place safe) -----------
 New-Item -ItemType Directory -Force -Path $pluginsDir | Out-Null
 
-if (Test-Path $tgtPlugin) {
-    if (Test-IsLink $tgtPlugin) {
-        cmd /c rmdir "$tgtPlugin" | Out-Null
-    } else {
-        $existingNm = Join-Path $tgtPlugin "node_modules"
-        if ((Test-Path $existingNm) -and (Test-IsLink $existingNm)) {
-            cmd /c rmdir "$existingNm" | Out-Null
-        }
-        Remove-Item -Recurse -Force $tgtPlugin
-    }
+if ((Test-Path $tgtPlugin) -and (Test-IsLink $tgtPlugin)) {
+    cmd /c rmdir "$tgtPlugin" | Out-Null
 }
 
 New-Item -ItemType Directory -Force -Path $tgtPlugin | Out-Null
@@ -91,12 +83,16 @@ foreach ($f in $bundleFiles) {
 $bundleDirs = @("assets", "skills", "agents", "rules", "templates", "dist", "bin")
 foreach ($d in $bundleDirs) {
     $src = Join-Path $repoDir $d
-    if (Test-Path $src) { Copy-Item -Recurse -Force $src (Join-Path $tgtPlugin $d) }
+    $dst = Join-Path $tgtPlugin $d
+    if (Test-Path $src) {
+        New-Item -ItemType Directory -Force -Path $dst | Out-Null
+        Copy-Item -Recurse -Force (Join-Path $src "*") $dst
+    }
 }
 
 $srcNodeModules = Join-Path $repoDir "node_modules"
 $tgtNodeModules = Join-Path $tgtPlugin "node_modules"
-if (Test-Path $srcNodeModules) {
+if ((Test-Path $srcNodeModules) -and (-not (Test-Path $tgtNodeModules))) {
     New-Item -ItemType Junction -Path $tgtNodeModules -Target $srcNodeModules | Out-Null
 }
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import { setDynamicWorkspaceRoots } from './lib/security.js';
 import { autopilotDoctor } from './tools/autopilotDoctor.js';
 import { glbInspectAndOptimize } from './tools/glbInspectOptimize.js';
 import { polyhavenFetchAsset } from './tools/polyhavenFetch.js';
@@ -13,6 +15,26 @@ import { runSceneStaticAudit } from './tools/sceneStaticAudit.js';
 const server = new McpServer({
   name: 'threejs-autopilot',
   version: '3.0.0',
+});
+
+async function refreshClientRoots() {
+  try {
+    const caps = server.server.getClientCapabilities();
+    if (!caps?.roots) return;
+    const res = await server.server.listRoots();
+    if (Array.isArray(res?.roots)) {
+      setDynamicWorkspaceRoots(res.roots.map((r) => r.uri));
+    }
+  } catch {
+    // Host does not expose roots/list; fall back gracefully
+  }
+}
+
+server.server.oninitialized = () => {
+  void refreshClientRoots();
+};
+server.server.setNotificationHandler(RootsListChangedNotificationSchema, async () => {
+  await refreshClientRoots();
 });
 
 function okJson(data: unknown) {
