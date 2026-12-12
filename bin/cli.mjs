@@ -62,25 +62,44 @@ function installAntigravityPlugin() {
     if (stat.isSymbolicLink()) {
       fs.unlinkSync(targetDir);
     } else {
+      const existingNm = path.join(targetDir, 'node_modules');
+      if (fs.existsSync(existingNm) && fs.lstatSync(existingNm).isSymbolicLink()) {
+        fs.unlinkSync(existingNm);
+      }
       fs.rmSync(targetDir, { recursive: true, force: true });
     }
   }
 
-  try {
-    fs.symlinkSync(PKG_ROOT, targetDir, process.platform === 'win32' ? 'junction' : 'dir');
-    console.log(`[antigravity] Linked native plugin: ${targetDir} -> ${PKG_ROOT}`);
-  } catch {
-    // Fallback copy if symlinks are restricted
-    fs.mkdirSync(targetDir, { recursive: true });
-    for (const item of ['plugin.json', 'mcp_config.json', 'README.md', 'assets', 'skills', 'agents', 'rules', 'templates', 'dist', 'package.json']) {
-      const src = path.join(PKG_ROOT, item);
-      if (!fs.existsSync(src)) continue;
-      const dst = path.join(targetDir, item);
-      if (fs.statSync(src).isDirectory()) copyDirRecursive(src, dst);
-      else fs.copyFileSync(src, dst);
-    }
-    console.log(`[antigravity] Installed native plugin copy at: ${targetDir}`);
+  // Materialize a real directory at plugins/threejs-autopilot so Antigravity's
+  // plugin scanner discovers plugin.json reliably on Windows & POSIX alike.
+  fs.mkdirSync(targetDir, { recursive: true });
+  for (const item of [
+    'plugin.json',
+    'mcp_config.json',
+    'package.json',
+    'README.md',
+    'LICENSE',
+    'assets',
+    'skills',
+    'agents',
+    'rules',
+    'templates',
+    'dist',
+    'bin',
+  ]) {
+    const src = path.join(PKG_ROOT, item);
+    if (!fs.existsSync(src)) continue;
+    const dst = path.join(targetDir, item);
+    if (fs.statSync(src).isDirectory()) copyDirRecursive(src, dst);
+    else fs.copyFileSync(src, dst);
   }
+
+  const srcNm = path.join(PKG_ROOT, 'node_modules');
+  const dstNm = path.join(targetDir, 'node_modules');
+  if (fs.existsSync(srcNm)) {
+    fs.symlinkSync(srcNm, dstNm, process.platform === 'win32' ? 'junction' : 'dir');
+  }
+  console.log(`[antigravity] Installed native plugin at: ${targetDir}`);
 }
 
 function installGenericHost(hostName, baseDir, mcpFileName = 'mcp.json') {

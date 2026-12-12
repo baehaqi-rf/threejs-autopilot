@@ -2,10 +2,10 @@
 # Three.js Autopilot v3.0 - Installer (Windows PowerShell 5.1+ / PowerShell 7+)
 #
 # 1. Installs npm dependencies & compiles the 7-tool TypeScript MCP server.
-# 2. Links ~/.gemini/config/plugins/threejs-autopilot -> <repo> via Directory
-#    Junction (no admin rights needed), exposing plugin.json, mcp_config.json,
-#    skills/threejs-autopilot, agents/threejs-autopilot.md, rules/AGENTS.md,
-#    and assets/logo.svg as a native Google Antigravity Plugin.
+# 2. Materializes ~/.gemini/config/plugins/threejs-autopilot as a real directory
+#    (so Antigravity's Language Server plugin scanner discovers it immediately on
+#    Windows without skipping root reparse points), linking node_modules via a
+#    junction to save disk space.
 # 3. Runs a fast preflight doctor check.
 #
 # NOTE: Pure ASCII for Windows PowerShell 5.1 compatibility.
@@ -39,8 +39,6 @@ $repoDir    = $PSScriptRoot
 $configDir  = Join-Path $HOME ".gemini\config"
 $pluginsDir = Join-Path $configDir "plugins"
 $tgtPlugin  = Join-Path $pluginsDir "threejs-autopilot"
-$archive    = Join-Path $HOME ".gemini\archived_plugins"
-$stamp      = Get-Date -Format "yyyyMMdd-HHmmss"
 
 if (-not (Test-Path (Join-Path $repoDir "plugin.json"))) {
     throw "plugin.json not found under $repoDir"
@@ -49,11 +47,6 @@ if (-not (Test-Path (Join-Path $repoDir "plugin.json"))) {
 function Test-IsLink([string]$Path) {
     $item = Get-Item -Force $Path
     return [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
-}
-
-function Get-LinkTarget([string]$Path) {
-    $t = @((Get-Item -Force $Path).Target)[0]
-    if ($t) { return $t.TrimEnd('\') } else { return "" }
 }
 
 Write-Host "Installing Three.js Autopilot v3.0 from $repoDir" -ForegroundColor Cyan
@@ -72,31 +65,42 @@ if (-not $SkipBuild) {
     }
 }
 
-# --- 2. Native Antigravity Plugin Junction -------------------------------------
+# --- 2. Materialize real Antigravity plugin directory --------------------------
 New-Item -ItemType Directory -Force -Path $pluginsDir | Out-Null
-$needLink = $true
 
 if (Test-Path $tgtPlugin) {
     if (Test-IsLink $tgtPlugin) {
-        if ((Get-LinkTarget $tgtPlugin) -ieq $repoDir.TrimEnd('\')) {
-            Write-Host "Plugin junction already points to this repo." -ForegroundColor Green
-            $needLink = $false
-        } else {
-            Write-Host "Re-pointing plugin junction (was: $(Get-LinkTarget $tgtPlugin))" -ForegroundColor Yellow
-            cmd /c rmdir "$tgtPlugin" | Out-Null
-        }
+        cmd /c rmdir "$tgtPlugin" | Out-Null
     } else {
-        New-Item -ItemType Directory -Force -Path $archive | Out-Null
-        $dest = Join-Path $archive "threejs-autopilot-$stamp"
-        Move-Item -Force $tgtPlugin $dest
-        Write-Host "Archived existing plugin dir -> $dest" -ForegroundColor DarkGray
+        $existingNm = Join-Path $tgtPlugin "node_modules"
+        if ((Test-Path $existingNm) -and (Test-IsLink $existingNm)) {
+            cmd /c rmdir "$existingNm" | Out-Null
+        }
+        Remove-Item -Recurse -Force $tgtPlugin
     }
 }
 
-if ($needLink) {
-    New-Item -ItemType Junction -Path $tgtPlugin -Target $repoDir | Out-Null
-    Write-Host "Linked Antigravity plugin: $tgtPlugin -> $repoDir" -ForegroundColor Green
+New-Item -ItemType Directory -Force -Path $tgtPlugin | Out-Null
+
+$bundleFiles = @("plugin.json", "mcp_config.json", "package.json", "README.md", "LICENSE")
+foreach ($f in $bundleFiles) {
+    $src = Join-Path $repoDir $f
+    if (Test-Path $src) { Copy-Item -Force $src (Join-Path $tgtPlugin $f) }
 }
+
+$bundleDirs = @("assets", "skills", "agents", "rules", "templates", "dist", "bin")
+foreach ($d in $bundleDirs) {
+    $src = Join-Path $repoDir $d
+    if (Test-Path $src) { Copy-Item -Recurse -Force $src (Join-Path $tgtPlugin $d) }
+}
+
+$srcNodeModules = Join-Path $repoDir "node_modules"
+$tgtNodeModules = Join-Path $tgtPlugin "node_modules"
+if (Test-Path $srcNodeModules) {
+    New-Item -ItemType Junction -Path $tgtNodeModules -Target $srcNodeModules | Out-Null
+}
+
+Write-Host "Installed Antigravity plugin: $tgtPlugin" -ForegroundColor Green
 
 # --- 3. Optional per-workspace skill copy --------------------------------------
 if ($Local) {
